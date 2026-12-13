@@ -85,7 +85,11 @@ def main():
     p.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     p.add_argument("--amp", action="store_true")
     p.add_argument("--augment", action="store_true")
-    p.add_argument("--resume", action="store_true")
+    start_mode = p.add_mutually_exclusive_group()
+    start_mode.add_argument("--resume", action="store_true")
+    start_mode.add_argument(
+        "--init-from", type=Path, help="Start a new run with weights from a compatible checkpoint"
+    )
     args = p.parse_args()
     cfg = json.loads(args.config.read_text())
     if cfg["kind"] not in ("direct", "residual", "x0", "epsilon"):
@@ -124,7 +128,11 @@ def main():
             flush=True,
         )
     optimizer = torch.optim.AdamW(net.parameters(), lr=cfg.get("lr", 2e-4), weight_decay=0.005)
-    scaler = torch.amp.GradScaler("cuda", enabled=args.amp and device.type == "cuda")
+    scaler = torch.amp.GradScaler(
+        "cuda",
+        init_scale=cfg.get("amp_init_scale", 65536.0),
+        enabled=args.amp and device.type == "cuda",
+    )
     identity = dict(
         training=train.identity,
         validation=val.identity,
@@ -136,6 +144,7 @@ def main():
         amp=args.amp,
     )
     start, stale, scores = 1, 0, dict(iou=-1.0, f1=-1.0)
+    warm_start = None
     if args.resume:
         data = torch.load(last, map_location="cpu", weights_only=True)
         if any(data[k] != v for k, v in identity.items()):
@@ -145,9 +154,28 @@ def main():
         optimizer.load_state_dict(data["optimizer"])
         scaler.load_state_dict(data["scaler"])
         stats = data["stats"]
+        warm_start = data.get("warm_start")
+    elif args.init_from:
+        source = torch.load(args.init_from, map_location="cpu", weights_only=True)
+        for key in ("training", "validation", "settings"):
+            if source[key] != identity[key]:
+                raise ValueError(f"Initialization checkpoint has a different {key} cache")
+        allowed_changes = {"intensity", "weights", "amp_init_scale"}
+        source_cfg = {k: v for k, v in source["config"].items() if k not in allowed_changes}
+        target_cfg = {k: v for k, v in cfg.items() if k not in allowed_changes}
+        if source_cfg != target_cfg:
+            raise ValueError("Initialization checkpoint has a different model configuration")
+        model_state = source["model"]
+        if net.intensity is None:
+            model_state = {k: v for k, v in model_state.items() if not k.startswith("intensity.")}
+        net.load_state_dict(model_state)
+        stats = source["stats"]
+        warm_start = dict(checkpoint=str(args.init_from), epoch=source["epoch"])
+        print(f"Initialized from epoch {source['epoch']} of {args.init_from}", flush=True)
     else:
         stats = train.statistics() if net.diffusion else {}
-    save_json(root / "run.json", identity)
+    run_metadata = {**identity, "warm_start": warm_start} if warm_start else identity
+    save_json(root / "run.json", run_metadata)
     with event_writer(root / "events") as writer:
         for i in range(start, args.epochs + 1):
             torch.manual_seed(args.seed + i)
@@ -171,7 +199,7 @@ def main():
             scores.update({k: best[k] for k in improved})
             stale = 0 if improved else stale + 1
             payload = dict(
-                **identity,
+                **run_metadata,
                 model=net.state_dict(),
                 stats=stats,
                 scores=scores,

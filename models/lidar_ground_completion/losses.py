@@ -28,6 +28,15 @@ def add_classification_loss(logits, positive, negative, prior, cfg):
 
 
 def objective(net, b, stats):
+    weights = dict(
+        add=1.0,
+        diffusion=1.0,
+        depth=0.5 if net.diffusion else 1.0,
+        gradient=0.2,
+        elevation=0.5,
+        intensity=0.1,
+    )
+    weights.update(net.cfg.get("weights", {}))
     x = b["features"]
     pred = net(x)
     eligible = b["empty"] if net.fallback else b["supported"]
@@ -42,31 +51,23 @@ def objective(net, b, stats):
     error = depth - b["clean"]
     losses["depth"] = average(weight * huber(error), pos)
     losses["elevation"] = average(weight * huber(depth * x[:, 5] - b["height"], 0.1), pos)
-    anchors = (
-        b["observed"] & b["ground"] & ~b["empty"] & ((b["measured"] - b["clean"]).abs() < 0.15)
-    )
-    good = pos | anchors
-    connected = (
-        good[..., 1:]
-        & good[..., :-1]
-        & (pos[..., 1:] | pos[..., :-1])
-        & (b["clean"].diff(dim=-1).abs() < 1.0)
-    )
-    fixed = torch.where(pos, depth, b["measured"])
-    losses["gradient"] = average(weight * huber((fixed - b["clean"]).diff(dim=-1)), connected)
-    if "intensity" in pred:
+    if weights["gradient"]:
+        anchors = (
+            b["observed"] & b["ground"] & ~b["empty"] & ((b["measured"] - b["clean"]).abs() < 0.15)
+        )
+        good = pos | anchors
+        connected = (
+            good[..., 1:]
+            & good[..., :-1]
+            & (pos[..., 1:] | pos[..., :-1])
+            & (b["clean"].diff(dim=-1).abs() < 1.0)
+        )
+        fixed = torch.where(pos, depth, b["measured"])
+        losses["gradient"] = average(weight * huber((fixed - b["clean"]).diff(dim=-1)), connected)
+    if "intensity" in pred and weights["intensity"]:
         losses["intensity"] = average(
             huber(pred["intensity"] - b["intensity"].clamp_min(0).log1p()),
             pos & b["has_intensity"][:, None, None],
         )
-    weights = dict(
-        add=1.0,
-        diffusion=1.0,
-        depth=0.5 if net.diffusion else 1.0,
-        gradient=0.2,
-        elevation=0.5,
-        intensity=0.1,
-    )
-    weights.update(net.cfg.get("weights", {}))
     losses["total"] = sum(weights[k] * v for k, v in losses.items())
     return losses
