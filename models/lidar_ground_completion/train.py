@@ -31,8 +31,10 @@ def event_writer(path):
 
 def epoch(net, loader, stats, device, amp, scaler, number, optimizer=None):
     training = optimizer is not None
+    scaled_training = training and scaler.is_enabled()
     net.train(training)
     totals = {}
+    skipped_batches = 0
     for batch in tqdm(loader, desc=f"{'train' if training else 'val'} {number:03d}"):
         b = {k: v.to(device, non_blocking=True) for k, v in batch.items()}
         if training:
@@ -44,11 +46,30 @@ def epoch(net, loader, stats, device, amp, scaler, number, optimizer=None):
         if training:
             scaler.scale(terms["total"]).backward()
             scaler.unscale_(optimizer)
-            torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0, error_if_nonfinite=True)
-            scaler.step(optimizer)
+            grad_norm = torch.nn.utils.clip_grad_norm_(
+                net.parameters(), 1.0, error_if_nonfinite=not scaled_training
+            )
+            # unscale_ records overflows before clipping. update() uses those
+            # records to back off the loss scale even when we skip the step.
+            if scaled_training and not torch.isfinite(grad_norm):
+                skipped_batches += 1
+            else:
+                scaler.step(optimizer)
             scaler.update()
         for k, v in terms.items():
             totals[k] = totals.get(k, 0.0) + float(v.detach()) / len(loader)
+    if scaled_training:
+        if skipped_batches == len(loader):
+            raise FloatingPointError(
+                "AMP skipped every optimizer step. Try training without --amp."
+            )
+        if skipped_batches:
+            print(
+                f"Epoch {number:03d} | AMP skipped {skipped_batches}/{len(loader)} batches "
+                f"with non-finite gradients | loss scale={scaler.get_scale():g}",
+                flush=True,
+            )
+        totals["amp_skipped_batches"] = skipped_batches
     return totals
 
 
