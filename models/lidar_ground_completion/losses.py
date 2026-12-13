@@ -14,7 +14,16 @@ def huber(delta, beta=0.2):
 
 def add_classification_loss(logits, positive, negative, prior, cfg):
     negative_cost = F.softplus(logits)
-    if "negative_distance_weights" in cfg:
+    if "negative_distance_slopes" in cfg:
+        near_slope, far_slope = cfg["negative_distance_slopes"]
+        distance = prior.detach()
+        multiplier = (
+            1.0
+            + near_slope * (distance - 10.0).clamp(min=0.0, max=10.0)
+            + far_slope * (distance - 20.0).clamp_min(0.0)
+        )
+        negative_cost = negative_cost * multiplier
+    elif "negative_distance_weights" in cfg:
         # Boundaries belong to the farther band. Use the fixed prior, so the
         # model cannot reduce its penalty by predicting a shorter range.
         bands = torch.bucketize(

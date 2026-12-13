@@ -161,7 +161,13 @@ def main():
         for key in ("training", "validation", "settings"):
             if source[key] != identity[key]:
                 raise ValueError(f"Initialization checkpoint has a different {key} cache")
-        allowed_changes = {"intensity", "weights", "amp_init_scale"}
+        allowed_changes = {
+            "intensity",
+            "weights",
+            "amp_init_scale",
+            "negative_distance_weights",
+            "negative_distance_slopes",
+        }
         source_cfg = {k: v for k, v in source["config"].items() if k not in allowed_changes}
         target_cfg = {k: v for k, v in cfg.items() if k not in allowed_changes}
         if source_cfg != target_cfg:

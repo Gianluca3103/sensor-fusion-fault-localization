@@ -55,6 +55,21 @@ class GroundNet(nn.Module):
             )
         ):
             raise ValueError("negative_distance_weights needs four finite, positive values")
+        if "negative_distance_slopes" in cfg:
+            slopes = cfg["negative_distance_slopes"]
+            if "negative_distance_weights" in cfg:
+                raise ValueError(
+                    "Specify either distance bin weights or a continuous distance ramp"
+                )
+            if (
+                not isinstance(slopes, (list, tuple))
+                or len(slopes) != 2
+                or any(
+                    not isinstance(slope, (int, float)) or not math.isfinite(slope) or slope < 0
+                    for slope in slopes
+                )
+            ):
+                raise ValueError("negative_distance_slopes needs two finite, nonnegative slopes")
         self.diffusion = cfg["kind"] in ("x0", "epsilon")
         self.direct = cfg["kind"] == "direct"
         self.fallback = self.direct or cfg.get("fallback", False)

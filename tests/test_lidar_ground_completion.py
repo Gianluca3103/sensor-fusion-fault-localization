@@ -28,6 +28,19 @@ from models.lidar_ground_completion.targets import labels
 
 
 class AddLossTests(unittest.TestCase):
+    def test_distance_ramp_is_continuous_and_linear_after_20_m(self):
+        ranges = torch.tensor([5, 10, 15, 20, 25, 30, 40, 60, 45, 50.0], requires_grad=True)
+        logits = torch.zeros(10, requires_grad=True)
+        positive = torch.tensor([False] * 8 + [True, False])
+        negative = torch.tensor([True] * 8 + [False, False])
+        cfg = {"negative_distance_slopes": [0.05, 0.075]}
+        loss = add_classification_loss(logits, positive, negative, ranges, cfg)
+        loss.backward()
+        weights = torch.tensor([1.0, 1.0, 1.25, 1.5, 1.875, 2.25, 3.0, 4.5])
+        torch.testing.assert_close(logits.grad[:8], weights / 32.0)
+        torch.testing.assert_close(logits.grad[8:], torch.tensor([-0.25, 0.0]))
+        self.assertIsNone(ranges.grad)
+
     def test_distance_weights_apply_only_to_labeled_negatives(self):
         ranges = torch.tensor([5, 10, 20, 40, 45, 50.0], requires_grad=True)
         logits = torch.zeros(6, requires_grad=True)

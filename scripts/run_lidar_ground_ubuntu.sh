@@ -26,7 +26,7 @@ case "$mode" in
       --data-root "$DATA" --vod-root "$VOD" --output "$CACHE" --workers "${WORKERS:-4}" "${preprocess[@]}" "$@" ;;
   prior)
     "$PY" -u -m scripts.evaluate_lidar_ground_prior --cache "$CACHE" --output "$OUT/prior" "$@" ;;
-  direct_unet|residual_unet|residual_unet_distance_weighted|diffusion_x0|diffusion_x0_steps4|diffusion_x0_steps4_no_intensity_scanline|diffusion_epsilon)
+  direct_unet|residual_unet|residual_unet_distance_weighted|diffusion_x0|diffusion_x0_steps4|diffusion_x0_steps4_no_intensity_scanline|diffusion_x0_steps4_linear_distance|diffusion_epsilon)
     "$PY" -u -m scripts.train_lidar_ground_completion --config "configs/lidar_ground_$mode.json" \
       --cache "$CACHE" --output "$OUT/$mode" --workers "${WORKERS:-4}" --batch-size "${BATCH_SIZE:-2}" "$@" ;;
   eval)
@@ -43,7 +43,7 @@ case "$mode" in
     if [[ -f "$OUT/prior/steps_8/calibration.json" ]]; then
       pairs+=(--pair prior "$OUT/prior/steps_8/calibration.json")
     fi
-    for model in direct_unet diffusion_epsilon diffusion_x0 diffusion_x0_steps4 diffusion_x0_steps4_no_intensity_scanline residual_unet residual_unet_distance_weighted; do
+    for model in direct_unet diffusion_epsilon diffusion_x0 diffusion_x0_steps4 diffusion_x0_steps4_no_intensity_scanline diffusion_x0_steps4_linear_distance residual_unet residual_unet_distance_weighted; do
       step=8
       if [[ "$model" == diffusion_x0_steps4* ]]; then step=4; fi
       calibration="$OUT/$model/steps_$step/calibration.json"
@@ -58,5 +58,5 @@ case "$mode" in
     "$PY" -u -m scripts.visualize_lidar_ground_completion --cache "$CACHE" --output "$OUT/views" \
       --device cuda "${pairs[@]}" "$@"
     echo "Open the HTML or PNG files in $OUT/views" ;;
-  *) echo "Choose cache, prior, direct_unet, residual_unet, residual_unet_distance_weighted, diffusion_x0, diffusion_x0_steps4, diffusion_x0_steps4_no_intensity_scanline, diffusion_epsilon, eval MODEL or view" ;;
+  *) echo "Choose cache, prior, direct_unet, residual_unet, residual_unet_distance_weighted, diffusion_x0, diffusion_x0_steps4, diffusion_x0_steps4_no_intensity_scanline, diffusion_x0_steps4_linear_distance, diffusion_epsilon, eval MODEL or view" ;;
 esac
