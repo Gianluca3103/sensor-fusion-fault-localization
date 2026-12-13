@@ -1,0 +1,47 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Ground reconstruction · __FRAME__</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#e2eef9;background:#07131f;font:14px system-ui}
+main{display:grid;grid-template-columns:310px 1fr;height:100dvh}
+aside{padding:20px;overflow:auto;background:#102131}h1{font-size:21px;margin:6px 0}
+p,small{color:#92b7cc;line-height:1.55}label{display:flex;align-items:center;gap:6px;padding:6px 0}
+span{margin-left:auto;font:12px monospace}canvas{width:100%;height:100%;touch-action:none;min-width:0}
+button{color:#def;background:#1f425e;border:0;border-radius:4px;padding:7px;cursor:pointer}
+@media(max-width:700px){main{grid-template-columns:1fr;grid-template-rows:35% 65%}}
+</style>
+<main><aside><small>VIEW OF DELFT &nbsp; / &nbsp; __FRAME__</small><h1>Ground returns</h1>
+<p>Drag to rotate, Shift-drag to pan and scroll to zoom. Errors use 20 cm voxels.</p>
+<button id="reset">Reset</button> <button id="top">Top view</button> <button id="none">Clear layers</button>
+<div id="layers"></div></aside><canvas></canvas></main>
+<script>
+const data=__DATA__, c=document.querySelector('canvas'), ctx=c.getContext('2d');
+let a,b,s,u,v,last,queued=false;
+function home(){a=-.6;b=.87;s=1;u=v=0;draw()}
+for(const d of data){
+ d.p=new Float32Array(Uint8Array.from(atob(d.xyz),x=>x.charCodeAt(0)).buffer);
+ const l=document.createElement('label');l.style.color=d.color;
+ l.innerHTML='<input type="checkbox">'+d.label+'<span>'+(d.p.length/3).toLocaleString()+'</span>';
+ d.box=l.firstChild;d.box.checked=d.visible;d.box.onchange=draw;d.box.style.accentColor=d.color;
+ document.querySelector('#layers').appendChild(l);
+}
+function draw(){if(queued)return;queued=true;requestAnimationFrame(()=>{
+ queued=false;c.width=c.clientWidth;c.height=c.clientHeight;
+ const scale=Math.min(c.width,c.height)*s/54,cs=Math.cos(a),sn=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b);
+ function xy(x,y,z){x-=13;return [c.width/2+u+(cs*x-sn*y)*scale,c.height/2+v-((sn*x+cs*y)*cb+z*sb)*scale]}
+ ctx.strokeStyle='#163143';ctx.beginPath();
+ for(let i=-40;i<=40;i+=5){ctx.moveTo(...xy(0,i,-1.7));ctx.lineTo(...xy(60,i,-1.7))}
+ for(let i=0;i<=60;i+=5){ctx.moveTo(...xy(i,-40,-1.7));ctx.lineTo(...xy(i,40,-1.7))}
+ ctx.stroke();ctx.fillStyle='#87aac4';ctx.fillText('5 m grid',16,c.height-16);
+ for(const d of data)if(d.box.checked){
+ ctx.fillStyle=d.color;const p=d.p,r=Math.max(1.45,Math.min(4,scale*.065));
+ for(let i=0;i<p.length;i+=3){let [x,y]=xy(p[i],p[i+1],p[i+2]);ctx.fillRect(x,y,r,r)}}
+})}
+c.onpointerdown=e=>{last=e;c.setPointerCapture(e.pointerId)};
+c.onpointerup=c.onpointercancel=()=>last=null;
+c.onpointermove=e=>{if(!last)return;let dx=e.clientX-last.clientX,dy=e.clientY-last.clientY;
+ if(e.shiftKey){u+=dx;v+=dy}else{a+=dx*.008;b=Math.max(0,Math.min(1.57,b+dy*.008))}last=e;draw()};
+c.onwheel=e=>{e.preventDefault();s=Math.min(100,Math.max(.15,s*Math.exp(-e.deltaY*.001)));draw()};
+document.querySelector('#reset').onclick=home;document.querySelector('#top').onclick=()=>{a=0;b=0;draw()};
+document.querySelector('#none').onclick=()=>{for(const d of data)d.box.checked=false;draw()};
+window.onresize=draw;home()
+</script>
