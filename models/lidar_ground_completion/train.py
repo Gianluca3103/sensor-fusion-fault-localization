@@ -14,6 +14,7 @@ from tqdm import tqdm
 from .cache import atomic, save_json
 from .data import Frames
 from .evaluate import Predictor, calibrate
+from .loss_report import format_epoch
 from .losses import objective
 from .model import GroundNet
 
@@ -185,10 +186,7 @@ def main():
             pred = Predictor(val.g, net, stats, cfg.get("steps", 8), args.seed)
             best, curve = calibrate(val, pred)
             record = dict(epoch=i, train=a, val=b, geometry=best)
-            print(
-                f"Epoch {i:03d} | train {a['total']:.5f} val {b['total']:.5f} | "
-                f"missing ground IoU {best['iou']:.2%} F1 {best['f1']:.2%} @ {best['threshold']:.4f}"
-            )
+            print(format_epoch(record), flush=True)
             if writer is not None:
                 for name in ("train", "val", "geometry"):
                     for k, v in record[name].items():
