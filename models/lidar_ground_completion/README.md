@@ -84,7 +84,9 @@ bash "$L" view --indices 0 2 12
 "$PY" -m tensorboard.main --logdir "$OUT"
 ```
 
-Each diffusion evaluation runs 4, 8, 16 and 32 DDIM steps. Use `BATCH_SIZE=1 WORKERS=4 bash "$L" diffusion_x0 --amp --augment` for a lower-memory trial with azimuth reflection. Resume by appending `--resume` to the same training command. Use a fresh OUT for a new experiment. The default launcher uses batch 2 and 4 workers. The synthetic crossing command draws a 6% grade, side street, curb, wide missing sector and foreground vehicle with separate offset object proposals. These synthetic proposals exercise fusion and do not measure radar performance.
+The standard diffusion evaluations compare 4, 8, 16 and 32 DDIM steps. The `diffusion_x0_steps4` preset uses four DDIM steps for validation, checkpoint selection, previews and its default evaluation. Training still samples one timestep from the 100-step schedule. This preset carries over the distance-weighted ADD penalty from the residual trial.
+
+Use `BATCH_SIZE=1 WORKERS=4 bash "$L" diffusion_x0 --amp --augment` for a lower-memory trial with azimuth reflection. Resume by appending `--resume` to the same training command. Use a fresh OUT for a new experiment. The default launcher uses batch 2 and 4 workers. The synthetic crossing command draws a 6% grade, side street, curb, wide missing sector and foreground vehicle with separate offset object proposals. These synthetic proposals exercise fusion and do not measure radar performance.
 
 ### Test and standalone export
 

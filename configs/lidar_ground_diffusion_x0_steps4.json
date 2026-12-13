@@ -1,0 +1,12 @@
+{
+  "kind": "x0",
+  "width": 32,
+  "dropout": 0.1,
+  "lr": 0.0002,
+  "intensity": true,
+  "fallback": false,
+  "timesteps": 100,
+  "steps": 4,
+  "self_condition": false,
+  "negative_distance_weights": [1.0, 1.5, 2.0, 3.0]
+}

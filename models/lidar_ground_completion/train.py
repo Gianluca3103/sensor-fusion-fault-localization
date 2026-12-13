@@ -117,6 +117,12 @@ def main():
         f"{cfg['kind']} | {sum(p.numel() for p in net.parameters()):,} parameters | "
         f"{train.g.shape} | {len(train)} train / {len(val)} val | {train.settings['mode']}"
     )
+    if net.diffusion:
+        print(
+            f"Diffusion training samples one timestep from {cfg.get('timesteps', 100)}. "
+            f"Validation uses {cfg.get('steps', 8)} DDIM steps.",
+            flush=True,
+        )
     optimizer = torch.optim.AdamW(net.parameters(), lr=cfg.get("lr", 2e-4), weight_decay=0.005)
     scaler = torch.amp.GradScaler("cuda", enabled=args.amp and device.type == "cuda")
     identity = dict(
