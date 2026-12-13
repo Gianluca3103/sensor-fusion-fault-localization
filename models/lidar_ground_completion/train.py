@@ -3,12 +3,12 @@
 import argparse
 import json
 import random
+from contextlib import nullcontext
 from pathlib import Path
 
 import numpy as np
 import torch
 from torch.utils.data import DataLoader
-from torch.utils.tensorboard import SummaryWriter
 from tqdm import tqdm
 
 from .cache import atomic, save_json
@@ -16,6 +16,17 @@ from .data import Frames
 from .evaluate import Predictor, calibrate
 from .losses import objective
 from .model import GroundNet
+
+
+def event_writer(path):
+    try:
+        from torch.utils.tensorboard import SummaryWriter
+    except ModuleNotFoundError as error:
+        if error.name != "tensorboard":
+            raise
+        print("TensorBoard is unavailable. Metrics will be saved to history.jsonl.", flush=True)
+        return nullcontext()
+    return SummaryWriter(str(path))
 
 
 def epoch(net, loader, stats, device, amp, scaler, number, optimizer=None):
@@ -110,7 +121,7 @@ def main():
     else:
         stats = train.statistics() if net.diffusion else {}
     save_json(root / "run.json", identity)
-    with SummaryWriter(str(root / "events")) as writer:
+    with event_writer(root / "events") as writer:
         for i in range(start, args.epochs + 1):
             torch.manual_seed(args.seed + i)
             np.random.seed(args.seed + i)
@@ -123,9 +134,10 @@ def main():
                 f"Epoch {i:03d} | train {a['total']:.5f} val {b['total']:.5f} | "
                 f"missing ground IoU {best['iou']:.2%} F1 {best['f1']:.2%} @ {best['threshold']:.4f}"
             )
-            for name in ("train", "val", "geometry"):
-                for k, v in record[name].items():
-                    writer.add_scalar(f"{name}/{k}", v, i)
+            if writer is not None:
+                for name in ("train", "val", "geometry"):
+                    for k, v in record[name].items():
+                        writer.add_scalar(f"{name}/{k}", v, i)
             with (root / "history.jsonl").open("a") as f:
                 print(json.dumps(record), file=f)
             improved = [k for k in scores if best[k] > scores[k]]

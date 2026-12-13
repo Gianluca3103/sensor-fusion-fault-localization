@@ -36,7 +36,7 @@ The example results below use the original point representation. In a separate f
 
 ## Start on Ubuntu
 
-Extract the source overlay into this repository. Use Python 3.11, PyTorch 2.4 or newer, the repository dependencies, NumPy, SciPy, Pillow, TensorBoard and tqdm. The launcher defaults to the existing Stage II Python and the cached partial-loss frames on the professor machine. Point PY to a compatible environment if those dependencies are absent. Do not mix the two source trees on PYTHONPATH.
+Extract the source overlay into this repository. Use Python 3.11, PyTorch 2.4 or newer, NumPy, SciPy, Pillow and tqdm. The launcher defaults to the existing Stage II Python and the cached partial-loss frames on the professor machine. Point PY to a compatible environment if those dependencies are absent. Do not mix the two source trees on PYTHONPATH. If TensorBoard is installed, training also writes event files. Epoch metrics are always saved to history.jsonl.
 
 ```bash
 export BASE=/mnt/3D10B36523559581/Gianluca
