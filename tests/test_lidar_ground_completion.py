@@ -20,11 +20,32 @@ from models.lidar_ground_completion.ground_prior import (
     intersections,
 )
 from models.lidar_ground_completion.ground_surface import surface
-from models.lidar_ground_completion.losses import objective
+from models.lidar_ground_completion.losses import add_classification_loss, objective
 from models.lidar_ground_completion.merge import fuse
 from models.lidar_ground_completion.metrics import select, sweep
 from models.lidar_ground_completion.model import GroundNet
 from models.lidar_ground_completion.targets import labels
+
+
+class AddLossTests(unittest.TestCase):
+    def test_distance_weights_apply_only_to_labeled_negatives(self):
+        ranges = torch.tensor([5, 10, 20, 40, 45, 50.0], requires_grad=True)
+        logits = torch.zeros(6, requires_grad=True)
+        positive = torch.tensor([False, False, False, False, True, False])
+        negative = torch.tensor([True, True, True, True, False, False])
+        cfg = {"negative_distance_weights": [1.0, 1.5, 2.0, 3.0]}
+        loss = add_classification_loss(logits, positive, negative, ranges, cfg)
+        loss.backward()
+        torch.testing.assert_close(
+            logits.grad, torch.tensor([1.0 / 16, 1.5 / 16, 2.0 / 16, 3.0 / 16, -0.25, 0.0])
+        )
+        self.assertIsNone(ranges.grad)
+        baseline = add_classification_loss(logits, positive, negative, ranges, {})
+        torch.testing.assert_close(baseline, torch.tensor(2.0).log())
+        empty = torch.zeros_like(positive)
+        torch.testing.assert_close(
+            add_classification_loss(logits, empty, empty, ranges, cfg), torch.tensor(0.0)
+        )
 
 
 class VoxelTests(unittest.TestCase):

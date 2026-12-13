@@ -26,7 +26,7 @@ case "$mode" in
       --data-root "$DATA" --vod-root "$VOD" --output "$CACHE" --workers "${WORKERS:-4}" "${preprocess[@]}" "$@" ;;
   prior)
     "$PY" -u -m scripts.evaluate_lidar_ground_prior --cache "$CACHE" --output "$OUT/prior" "$@" ;;
-  direct_unet|residual_unet|diffusion_x0|diffusion_epsilon)
+  direct_unet|residual_unet|residual_unet_distance_weighted|diffusion_x0|diffusion_epsilon)
     "$PY" -u -m scripts.train_lidar_ground_completion --config "configs/lidar_ground_$mode.json" \
       --cache "$CACHE" --output "$OUT/$mode" --workers "${WORKERS:-4}" --batch-size "${BATCH_SIZE:-2}" "$@" ;;
   eval)
@@ -36,14 +36,21 @@ case "$mode" in
     "$PY" -u -m scripts.evaluate_lidar_ground_completion --cache "$CACHE" \
       --checkpoint "$OUT/$model/best_ground_iou.ckpt" --output "$OUT/$model" --steps "${steps[@]}" "$@" ;;
   view)
-    pairs=(--pair prior "$OUT/prior/steps_8/calibration.json")
-    for model in direct_unet diffusion_epsilon diffusion_x0 residual_unet; do
+    pairs=()
+    if [[ -f "$OUT/prior/steps_8/calibration.json" ]]; then
+      pairs+=(--pair prior "$OUT/prior/steps_8/calibration.json")
+    fi
+    for model in direct_unet diffusion_epsilon diffusion_x0 residual_unet residual_unet_distance_weighted; do
       if [[ -f "$OUT/$model/steps_8/calibration.json" ]]; then
         pairs+=(--pair "$OUT/$model/best_ground_iou.ckpt" "$OUT/$model/steps_8/calibration.json")
       fi
     done
+    if [[ ${#pairs[@]} -eq 0 ]]; then
+      echo "Run the prior or model evaluation before opening a comparison" >&2
+      exit 2
+    fi
     "$PY" -u -m scripts.visualize_lidar_ground_completion --cache "$CACHE" --output "$OUT/views" \
       --device cuda "${pairs[@]}" "$@"
     echo "Open the HTML or PNG files in $OUT/views" ;;
-  *) echo "Choose cache, prior, direct_unet, residual_unet, diffusion_x0, diffusion_epsilon, eval MODEL or view" ;;
+  *) echo "Choose cache, prior, direct_unet, residual_unet, residual_unet_distance_weighted, diffusion_x0, diffusion_epsilon, eval MODEL or view" ;;
 esac

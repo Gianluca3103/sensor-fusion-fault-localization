@@ -150,6 +150,13 @@ Forward corruption is x_t = √ᾱ_t x0 + √(1−ᾱ_t) ε with Gaussian ε. 
 
 ### Objectives and selection
 
+The `residual_unet_distance_weighted` configuration increases the negative ADD cost by
+1×, 1.5×, 2× and 3× at prior ranges below 10 m, 10–20 m, 20–40 m and 40 m or farther.
+The multiplier applies to eligible non-ground and no-return rays. The reduction still
+divides by the number of eligible negatives. Positive ADD and geometry terms use the
+original weights. Train with `bash "$L" residual_unet_distance_weighted` and compare
+the distance breakdown in `bash "$L" eval residual_unet_distance_weighted`.
+
 `losses.py` defines P as eligible, verified clean ground with no faulty return. N contains eligible known non-ground and no-return rays. Empty masks contribute zero. Each term is averaged over applicable elements. Huber uses PyTorch delta 0.2 except height (0.1).
 
 * ADD = 0.5 mean_P softplus(−logit) + 0.5 mean_N softplus(logit). Set positive_weight and negative_weight in the neural JSON.

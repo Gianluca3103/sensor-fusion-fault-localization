@@ -27,6 +27,7 @@ def render(frames, index, models, root, objects=None):
     colors = dict(
         direct="#faac57", residual="#ac95ff", x0="#f384ce", epsilon="#78aaff", geometric="#f4cf47"
     )
+    colors["distance-weighted residual"] = "#ff9d67"
     width = max(g.azimuth_bins, 520)
     height = max(80, g.shape[0])
 
@@ -64,6 +65,8 @@ def render(frames, index, models, root, objects=None):
     truth = y["xyz"][y["add"]]
     layer("Missing ground reference", truth, "#edf7ff")
     for n, (name, model, threshold) in enumerate(models):
+        if name == "residual" and "negative_distance_weights" in model.net.cfg:
+            name = "distance-weighted residual"
         depth, prob, intensity = model(c, index)
         points, scores, _ = proposal(c, g, depth, prob, threshold, intensity, model.fallback)
         points, weights, scores, _ = reduce_cloud(points, size, scores=scores)

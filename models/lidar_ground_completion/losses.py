@@ -12,17 +12,28 @@ def huber(delta, beta=0.2):
     return F.huber_loss(delta, torch.zeros_like(delta), reduction="none", delta=beta)
 
 
+def add_classification_loss(logits, positive, negative, prior, cfg):
+    negative_cost = F.softplus(logits)
+    if "negative_distance_weights" in cfg:
+        # Boundaries belong to the farther band. Use the fixed prior, so the
+        # model cannot reduce its penalty by predicting a shorter range.
+        bands = torch.bucketize(
+            prior.detach().contiguous(), prior.new_tensor([10, 20, 40]), right=True
+        )
+        penalties = negative_cost.new_tensor(cfg["negative_distance_weights"])
+        negative_cost = negative_cost * penalties[bands]
+    return cfg.get("positive_weight", 0.5) * average(F.softplus(-logits), positive) + cfg.get(
+        "negative_weight", 0.5
+    ) * average(negative_cost, negative)
+
+
 def objective(net, b, stats):
     x = b["features"]
     pred = net(x)
     eligible = b["empty"] if net.fallback else b["supported"]
     pos = eligible & b["add"]
     neg = eligible & (b["non_ground"] | b["no_return"])
-    logits = pred["logits"]
-    losses = {
-        "add": net.cfg.get("positive_weight", 0.5) * average(F.softplus(-logits), pos)
-        + net.cfg.get("negative_weight", 0.5) * average(F.softplus(logits), neg)
-    }
+    losses = {"add": add_classification_loss(pred["logits"], pos, neg, b["prior"], net.cfg)}
     weight = 1.0
     if net.diffusion:
         pred["residual"], diff, weight = diffuse(net, x, b, stats)

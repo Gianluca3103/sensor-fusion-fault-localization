@@ -1,0 +1,9 @@
+{
+  "kind": "residual",
+  "width": 32,
+  "dropout": 0.1,
+  "lr": 0.0002,
+  "intensity": true,
+  "fallback": false,
+  "negative_distance_weights": [1.0, 1.5, 2.0, 3.0]
+}

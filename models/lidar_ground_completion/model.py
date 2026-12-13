@@ -45,6 +45,16 @@ class GroundNet(nn.Module):
     def __init__(self, g, cfg):
         super().__init__()
         self.cfg = cfg
+        distance_weights = cfg.get("negative_distance_weights")
+        if "negative_distance_weights" in cfg and (
+            not isinstance(distance_weights, (list, tuple))
+            or len(distance_weights) != 4
+            or any(
+                not isinstance(weight, (int, float)) or not math.isfinite(weight) or weight <= 0
+                for weight in distance_weights
+            )
+        ):
+            raise ValueError("negative_distance_weights needs four finite, positive values")
         self.diffusion = cfg["kind"] in ("x0", "epsilon")
         self.direct = cfg["kind"] == "direct"
         self.fallback = self.direct or cfg.get("fallback", False)
